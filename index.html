@@ -89,6 +89,8 @@
   .dlg-b button { font: inherit; font-size: 15px; padding: 8px 22px; border: 1px solid var(--ink);
     background: #fff; color: var(--ink); cursor: pointer; border-radius: 0; }
   .dlg-b .danger { background: var(--red); border-color: var(--red); color: #fff; }
+  /* 不能点的格子（序号列、列标题、上方「事项」标签）用浅灰填充；能点能输入的保持白色 */
+  .rn, .hd .body > div, .t1 > div { background: #f0f0f0; }
 </style>
 </head>
 <body>
