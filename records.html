@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>事项记录</title>
+<style>
+  :root { --ink:#222; --grid:#dcdcdc; --muted:#888; --red:#e02020; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #f4f4f2; color: var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans CJK TC", "Microsoft JhengHei", sans-serif;
+    padding-bottom: 40vh;
+  }
+  body.dragging, body.dragging * { user-select: none; -webkit-user-select: none; }
+
+  .sheet { max-width: 560px; margin: 16px auto; padding: 16px 12px 24px;
+    background: #fff; box-shadow: 0 2px 12px rgba(0,0,0,.1); }
+  .today { font-size: 20px; font-weight: bold; margin: 4px 0 16px; }
+  .cprow { display: flex; justify-content: flex-end; gap: 8px; margin: -8px 0 10px; }
+  .cpbtn { font: inherit; font-size: 12px; line-height: 1.2; padding: 5px 11px; border: 1px solid var(--ink);
+    background: #fff; color: var(--ink); border-radius: 0; cursor: pointer; min-width: 74px; }
+  .cpbtn:active { background: #eee; }
+  .cprow { align-items: center; }
+  #q { flex: 1; min-width: 0; height: 28px; font: inherit; font-size: 13px; padding: 0 8px;
+    border: 1px solid var(--grid); border-radius: 0; outline: none; background: #fff; color: var(--ink); }
+  #q:focus { border-color: var(--ink); }
+  #qcount { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .row.hide { display: block; height: 0; overflow: hidden; border: 0; visibility: hidden; }
+
+  /* 冻结区：上方输入区 + 列标题，滚动时一直停在屏幕顶部（像 Excel 冻结窗格） */
+  .stick { position: sticky; top: 0; z-index: 4; background: #fff; padding-bottom: 0; }
+  .gap { height: 10px; background: #fff; }
+
+  .row, .trow { display: grid; grid-template-columns: 36px minmax(0, 1fr); -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent; }
+  .body { display: grid; font-size: 10.5px;
+    grid-template-columns: minmax(0, 1fr) calc(8ch + 3em + 14px) calc(8ch + 3em + 14px) 60px; }
+  .body > * { min-height: 34px; border-bottom: 1px solid var(--grid); border-right: 1px solid var(--grid); }
+  .rn { min-height: 34px; border-bottom: 1px solid var(--grid); border-right: 1px solid var(--grid);
+    border-left: 1px solid var(--grid); color: var(--muted); font-size: 12px; user-select: none;
+    display: flex; align-items: center; justify-content: center; padding: 0; }
+  .trow .rn { border: none; }
+  .hd .rn, .hd .body > *, .trow.t1 .body > * { border-top: 1px solid var(--grid); }
+  .hd .rn, .hd .body > * { min-height: 40px; }
+  .hd .body > div, .t1 .body > * { display: flex; align-items: center; justify-content: center; padding: 0 2px;
+    white-space: nowrap; font-family: "Songti TC", "PMingLiU", "SimSun", serif; font-weight: bold; font-size: 14px; }
+  .hd .body > div { font-size: 13px; }
+  .t1 .body > * { min-height: 36px; }
+  .t1 button { font: inherit; font-family: inherit; font-weight: bold; font-size: 14px; border-radius: 0;
+    background: #fff; color: var(--ink); cursor: pointer; border: none;
+    border-bottom: 1px solid var(--grid); border-right: 1px solid var(--grid); border-top: 1px solid var(--grid); padding: 0; }
+  .t1 button:active { background: #eee; }
+  .t2 .body > * { min-height: 36px; }
+  .t2 input { width: 100%; height: 100%; min-height: 36px; border: none; background: transparent;
+    font: inherit; font-size: 14px; color: var(--ink); padding: 0 6px; border-radius: 0; outline: none; }
+  .t2 input.dt { text-align: right; font-size: 1em; padding: 0 3px; }
+  .t2 input:focus { background: #fff8e6; }
+
+  #rows { counter-reset: rowno; }
+  #rows .row { counter-increment: rowno; }
+  #rows .rn::before { content: counter(rowno); }
+  #rows .rn { font-size: 11px; }
+  .row input { width: 100%; height: 100%; min-height: 34px; border: none; background: transparent;
+    font: inherit; font-size: 14px; color: var(--ink); padding: 0 6px; border-radius: 0; outline: none; }
+  .row input.dt { text-align: right; font-size: 1em; padding: 0 3px; }
+  /* 平时输入框不接收触摸，点一下格子才聚焦（长按拖动时不会弹键盘） */
+  .row input { pointer-events: none; }
+  .row input:focus { pointer-events: auto; background: #fff8e6; }
+  .bad { background: #ffe3e3 !important; }
+  .dur { color: var(--ink); font-size: 14px; display: flex; align-items: center; justify-content: center;
+    padding: 0 2px; cursor: pointer; user-select: none; }
+  .body.lift { position: relative; z-index: 3; background: #fffbe8; box-shadow: 0 4px 14px rgba(0,0,0,.28); }
+
+  .mask { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,.4); z-index: 10;
+    display: flex; align-items: flex-start; justify-content: center; padding-top: 28vh; }
+  .mask[hidden] { display: none; }
+  .dlg { background: #fff; width: 280px; max-width: 86%; padding: 20px 18px 16px; box-shadow: 0 4px 20px rgba(0,0,0,.25); }
+  .dlg-t { font-size: 16px; line-height: 1.5; text-align: center; margin-bottom: 18px; word-break: break-all; }
+  .dlg-b { display: flex; gap: 10px; justify-content: center; }
+  .dlg-b button { font: inherit; font-size: 15px; padding: 8px 22px; border: 1px solid var(--ink);
+    background: #fff; color: var(--ink); cursor: pointer; border-radius: 0; }
+  .dlg-b .danger { background: var(--red); border-color: var(--red); color: #fff; }
+</style>
+</head>
+<body>
+<main class="sheet">
+  <div class="today" id="today"></div>
+  <div class="cprow"><input type="search" id="q" placeholder="搜索事项或日期" autocomplete="off"><span id="qcount"></span><button type="button" class="cpbtn" id="exbtn">导出</button><button type="button" class="cpbtn" id="imbtn">导入</button></div>
+
+  <div class="stick">
+    <!-- 输入区：写事项 → 点「自动」填今天日期（也可手动输入）→ 点「确定」放进下面第一个空行 -->
+    <div class="trow t1">
+      <div class="rn"></div>
+      <div class="body">
+        <div>事项</div><button type="button" id="autoBtn">自动</button><button type="button" id="okBtn">确定</button><div style="border:none"></div>
+      </div>
+    </div>
+    <div class="trow t2">
+      <div class="rn"></div>
+      <div class="body" id="topBody"></div>
+    </div>
+    <div class="gap"></div>
+    <div class="row hd">
+      <div class="rn">序号</div>
+      <div class="body"><div>事项</div><div>始</div><div>末</div><div>历时天数</div></div>
+    </div>
+  </div>
+  <div id="rows"></div>
+</main>
+
+<div class="mask" id="mask" hidden>
+  <div class="dlg">
+    <div class="dlg-t" id="dlgT"></div>
+    <div class="dlg-b">
+      <button type="button" id="dlgNo">取消</button>
+      <button type="button" id="dlgYes" class="danger">清空</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ===== 复制到剪贴板 ===== */
+function copyToClipboard(text, btn) {
+  if (btn._orig === undefined) btn._orig = btn.textContent;
+  function flash(msg) {
+    btn.textContent = msg;
+    clearTimeout(btn._t);
+    btn._t = setTimeout(function () { btn.textContent = btn._orig; }, 1600);
+  }
+  function fallback() {
+    var ta = document.createElement("textarea");
+    ta.value = text; ta.setAttribute("readonly", "");
+    ta.style.cssText = "position:fixed;top:0;left:0;width:1px;height:1px;opacity:0";
+    document.body.appendChild(ta);
+    ta.select();
+    try { ta.setSelectionRange(0, text.length); } catch (e) {}
+    var done = false;
+    try { done = document.execCommand("copy"); } catch (e) {}
+    document.body.removeChild(ta);
+    flash(done ? "已复制 ✓" : "复制失败");
+  }
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(text).then(function () { flash("已复制 ✓"); }, fallback);
+  } else {
+    fallback();
+  }
+}
+</script>
+<script>
+(function () {
+  var KEY = "records-v1", MINROWS = 10, SPARE = 5;   // 最少 10 行；底部始终保留 5 个空行，写满自动再加
+
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+  function iso(y, m, d) { return y + "-" + pad(m) + "-" + pad(d); }
+  function fmt(s) {
+    if (!s) return "";
+    var p = s.split("-");
+    return p[0] + "年" + (+p[1]) + "月" + (+p[2]) + "日";
+  }
+  function dayNum(s) {
+    var p = s.split("-");
+    return Math.round(Date.UTC(+p[0], +p[1] - 1, +p[2]) / 86400000);
+  }
+  function todayIso() {
+    var n = new Date();
+    return iso(n.getFullYear(), n.getMonth() + 1, n.getDate());
+  }
+  function validIso(y, m, d) {
+    var dt = new Date(y, m - 1, d);
+    return (dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d) ? iso(y, m, d) : null;
+  }
+  // 支持：20261126 / 261126 / 1126 / 926 / 26（本月26日）/ 11/26 / 2026-11-26 / 2026年11月26日
+  function parseDate(raw) {
+    var s = (raw || "").trim();
+    if (!s) return "";
+    var parts = s.match(/\d+/g);
+    if (!parts) return null;
+    var now = new Date(), y, m, d;
+    if (parts.length >= 3) {
+      y = +parts[0]; m = +parts[1]; d = +parts[2];
+      if (y < 100) y += 2000;
+    } else if (parts.length === 2) {
+      y = now.getFullYear(); m = +parts[0]; d = +parts[1];
+    } else {
+      var n = parts[0];
+      if (n.length === 8) { y = +n.slice(0, 4); m = +n.slice(4, 6); d = +n.slice(6, 8); }
+      else if (n.length === 6) { y = 2000 + (+n.slice(0, 2)); m = +n.slice(2, 4); d = +n.slice(4, 6); }
+      else if (n.length === 4) { y = now.getFullYear(); m = +n.slice(0, 2); d = +n.slice(2, 4); }
+      else if (n.length === 3) { y = now.getFullYear(); m = +n.slice(0, 1); d = +n.slice(1, 3); }
+      else if (n.length <= 2) { y = now.getFullYear(); m = now.getMonth() + 1; d = +n; }
+      else return null;
+    }
+    return validIso(y, m, d);
+  }
+
+  // ===== 数据 =====
+  var state = null;
+  try { state = JSON.parse(localStorage.getItem(KEY)); } catch (e) { state = null; }
+  var rowsData = [];
+  if (state && state.rows && state.rows.length) {
+    state.rows.forEach(function (o) { o = o || {}; rowsData.push({ text: o.text || "", from: o.from || "", to: o.to || "" }); });
+  }
+  state = { rows: rowsData };
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+  function isEmpty(r) { return !r.text && !r.from && !r.to; }
+
+  // ===== 日期输入框：点一下全选，数字键盘输入，离开后自动整理成「X年X月X日」=====
+  function dateInput(get, set, after) {
+    var el = document.createElement("input");
+    el.type = "text"; el.className = "dt"; el.autocomplete = "off";
+    el.setAttribute("inputmode", "numeric");
+    el.value = fmt(get());
+    el.addEventListener("focus", function () {
+      setTimeout(function () { try { el.select(); } catch (e) {} }, 0);
+    });
+    el.addEventListener("blur", function () {
+      var v = parseDate(el.value);
+      if (v === null) {
+        el.value = fmt(get());
+        el.classList.add("bad");
+        setTimeout(function () { el.classList.remove("bad"); }, 700);
+        return;
+      }
+      set(v);
+      el.value = fmt(v);
+      if (after) after();
+    });
+    el.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") { e.preventDefault(); el.blur(); }
+    });
+    return el;
+  }
+
+  // ===== 今日日期 =====
+  var todayEl = document.getElementById("today");
+  var lastToday = "";
+  function showToday() {
+    lastToday = todayIso();
+    var p = lastToday.split("-");
+    var wd = ["日", "一", "二", "三", "四", "五", "六"][new Date(+p[0], +p[1] - 1, +p[2]).getDay()];
+    todayEl.textContent = "今日日期：" + fmt(lastToday) + "　星期" + wd;
+  }
+  showToday();
+  function checkDay() { if (todayIso() !== lastToday) showToday(); }
+  setInterval(checkDay, 30000);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) checkDay(); });
+
+  // ===== 搜索：按事项文字或日期筛选，序号仍显示原来的行号 =====
+  var qI = document.getElementById("q"), qCount = document.getElementById("qcount");
+  function matches(r, q) {
+    return (r.text + " " + fmt(r.from) + " " + fmt(r.to)).toLowerCase().indexOf(q) >= 0;
+  }
+  function applyFilter() {
+    var q = qI.value.trim().toLowerCase(), n = 0;
+    for (var i = 0; i < box.children.length; i++) {
+      var row = box.children[i], show = !q || matches(row._r, q);
+      row.classList.toggle("hide", !show);
+      if (q && show) n++;
+    }
+    qCount.textContent = q ? "找到 " + n + " 项" : "";
+  }
+  qI.addEventListener("input", applyFilter);
+  qI.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); qI.blur(); } });
+
+  // ===== 表格 =====
+  var box = document.getElementById("rows");
+
+  function updateDur(row) {
+    var r = row._r;
+    row._dur.textContent = (r.from && r.to) ? String(dayNum(r.to) - dayNum(r.from)) : "";   // 历时 = 末 − 始
+  }
+  function commit() { save(); ensureSpare(); }
+
+  var mask = document.getElementById("mask");
+  var pending = null;
+  function askClear(row) {
+    var r = row._r;
+    if (isEmpty(r)) return;
+    pending = row;
+    var idx = [].indexOf.call(box.children, row);
+    var name = r.text ? "「" + (r.text.length > 12 ? r.text.slice(0, 12) + "…" : r.text) + "」" : "";
+    document.getElementById("dlgT").textContent = "是否清空第 " + (idx + 1) + " 项" + name + "？";
+    mask.hidden = false;
+  }
+  function closeAsk() { mask.hidden = true; pending = null; }
+  document.getElementById("dlgNo").onclick = closeAsk;
+  mask.onclick = function (e) { if (e.target === mask) closeAsk(); };
+  document.getElementById("dlgYes").onclick = function () {
+    var row = pending;
+    if (row) {
+      var r = row._r;
+      r.text = ""; r.from = ""; r.to = "";
+      row._in.t.value = ""; row._in.f.value = ""; row._in.o.value = "";
+      updateDur(row);
+      commit();
+    }
+    closeAsk();
+  };
+
+  function makeRow(r) {
+    var row = document.createElement("div");
+    row.className = "row";
+    row._r = r;
+
+    var rn = document.createElement("div");
+    rn.className = "rn";
+
+    var t = document.createElement("input");
+    t.type = "text"; t.maxLength = 80; t.value = r.text; t.autocomplete = "off";
+    t.addEventListener("input", function () { r.text = t.value; commit(); });
+    t.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); t.blur(); } });
+    var tw = document.createElement("div"); tw.appendChild(t);
+
+    var fIn = dateInput(function () { return r.from; }, function (v) { r.from = v; },
+      function () { updateDur(row); commit(); });
+    var fw = document.createElement("div"); fw.appendChild(fIn);
+
+    var oIn = dateInput(function () { return r.to; }, function (v) { r.to = v; },
+      function () { updateDur(row); commit(); });
+    var ow = document.createElement("div"); ow.appendChild(oIn);
+
+    var dur = document.createElement("div");
+    dur.className = "dur";
+    dur.onclick = function () { askClear(row); };
+
+    var body = document.createElement("div");
+    body.className = "body";
+    body.appendChild(tw); body.appendChild(fw); body.appendChild(ow); body.appendChild(dur);
+
+    row._body = body; row._dur = dur; row._in = { t: t, f: fIn, o: oIn };
+    row.appendChild(rn); row.appendChild(body);
+    updateDur(row);
+    if (qI.value.trim()) row.classList.add("hide");     // 搜索中新增的空行先藏起来
+    return row;
+  }
+
+  // 底部始终保留空行：写满了自动往下加，行数不设上限
+  function ensureSpare() {
+    while (state.rows.length < MINROWS) { var a = { text: "", from: "", to: "" }; state.rows.push(a); box.appendChild(makeRow(a)); }
+    var n = 0;
+    for (var i = state.rows.length - 1; i >= 0 && isEmpty(state.rows[i]); i--) n++;
+    while (n < SPARE) { var b = { text: "", from: "", to: "" }; state.rows.push(b); box.appendChild(makeRow(b)); n++; }
+  }
+  state.rows.forEach(function (r) { box.appendChild(makeRow(r)); });
+  ensureSpare();
+
+  // ===== 上方输入区 =====
+  var topDate = "";
+  var topBody = document.getElementById("topBody");
+  var tI = document.createElement("input");
+  tI.type = "text"; tI.maxLength = 80; tI.autocomplete = "off";
+  tI.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); tI.blur(); } });
+  var dI = dateInput(function () { return topDate; }, function (v) { topDate = v; });
+  function cell(el) { var d = document.createElement("div"); if (el) d.appendChild(el); return d; }
+  topBody.appendChild(cell(tI)); topBody.appendChild(cell(dI)); topBody.appendChild(cell(null)); topBody.appendChild(cell(null));
+
+  document.getElementById("autoBtn").onclick = function () {    // 自动：填入今天日期
+    topDate = todayIso();
+    dI.value = fmt(topDate);
+  };
+  var okBtn = document.getElementById("okBtn");
+  okBtn.onclick = function () {                                  // 确定：放进下面第一个空行，上方清空
+    var text = tI.value.trim();
+    if (!text && !topDate) return;
+    if (qI.value.trim()) { qI.value = ""; applyFilter(); }    // 正在搜索时先取消筛选，免得新加的那行看不见
+    var target = null, idx = -1;
+    for (var i = 0; i < box.children.length; i++) {
+      if (isEmpty(box.children[i]._r)) { target = box.children[i]; idx = i; break; }
+    }
+    if (!target) { ensureSpare(); idx = box.children.length - 1; target = box.children[idx]; }
+    var r = target._r;
+    r.text = text; r.from = topDate; r.to = "";
+    target._in.t.value = text; target._in.f.value = fmt(topDate); target._in.o.value = "";
+    updateDur(target);
+    commit();
+    tI.value = ""; topDate = ""; dI.value = "";
+    if (okBtn._t) clearTimeout(okBtn._t);
+    okBtn.textContent = "已加入第 " + (idx + 1) + " 项";
+    okBtn._t = setTimeout(function () { okBtn.textContent = "确定"; }, 1400);
+  };
+
+  // 点一下单元格 → 聚焦里面的输入框（这时才弹出键盘）
+  box.addEventListener("click", function (e) {
+    var cell = e.target;
+    if (!cell || cell.tagName === "INPUT" || !cell.querySelector) return;
+    if (!cell.parentNode || !cell.parentNode.classList.contains("body")) return;
+    var inp = cell.querySelector("input");
+    if (inp) inp.focus();
+  });
+
+  // ===== 长按任意一行（序号除外），上下拖动换顺序；拖到屏幕边缘会自动滚动 =====
+  (function () {
+    var LONG = 400, SLOP = 8;
+    var press = null, drag = null, lastTouch = 0, suppressUntil = 0, lastY = 0, asTimer = null;
+    var stick = document.querySelector(".stick");
+
+    function cancelPress() { if (press) { clearTimeout(press.timer); press = null; } }
+    function startPress(row, x, y) {
+      cancelPress();
+      press = { row: row, x: x, y: y, timer: setTimeout(function () { beginDrag(); }, LONG) };
+    }
+    function beginDrag() {
+      if (!press) return;
+      var row = press.row;
+      drag = { row: row, body: row._body, grab: press.y - row.getBoundingClientRect().top };
+      lastY = press.y;
+      press = null;
+      try { var ae = document.activeElement; if (ae && row.contains(ae)) ae.blur(); } catch (e) {}
+      document.body.classList.add("dragging");
+      row._body.classList.add("lift");
+      try { if (navigator.vibrate) navigator.vibrate(15); } catch (e) {}
+      asTimer = setInterval(autoScroll, 16);
+    }
+    function autoScroll() {
+      if (!drag) return;
+      var top = stick.getBoundingClientRect().bottom + 30, bot = window.innerHeight - 30, v = 0;
+      if (lastY < top) v = -Math.min(16, (top - lastY) / 4 + 2);
+      else if (lastY > bot) v = Math.min(16, (lastY - bot) / 4 + 2);
+      if (v) { window.scrollBy(0, v); moveDrag(lastY); }
+    }
+    function moveDrag(y) {
+      lastY = y;
+      var row = drag.row, h = row.offsetHeight;
+      var br = box.getBoundingClientRect();
+      var desired = Math.max(br.top - 6, Math.min(y - drag.grab, br.bottom - h + 6));
+      var dy = desired - row.getBoundingClientRect().top;
+      for (var g = 0; g < 12; g++) {
+        var next = row.nextElementSibling, prev = row.previousElementSibling;
+        if (dy > h / 2 && next) box.insertBefore(row, next.nextSibling);
+        else if (dy < -h / 2 && prev) box.insertBefore(row, prev);
+        else break;
+        dy = desired - row.getBoundingClientRect().top;
+      }
+      drag.body.style.transform = "translateY(" + dy + "px)";
+    }
+    function endDrag() {
+      var row = drag.row;
+      clearInterval(asTimer); asTimer = null;
+      row._body.style.transform = "";
+      row._body.classList.remove("lift");
+      document.body.classList.remove("dragging");
+      drag = null;
+      suppressUntil = Date.now() + 500;
+      var order = [].map.call(box.children, function (el) { return el._r; });
+      if (order.some(function (r, i) { return r !== state.rows[i]; })) { state.rows = order; commit(); }
+    }
+    function pressable(e) {
+      var row = e.target.closest ? e.target.closest(".row") : null;
+      if (!row || e.target.closest(".rn") || e.target === document.activeElement) return null;
+      if (qI.value.trim()) return null;          // 搜索筛选时不能拖动换顺序（有行被藏起来了）
+      return row;
+    }
+
+    box.addEventListener("touchstart", function (e) {
+      lastTouch = Date.now();
+      if (e.touches.length !== 1) { cancelPress(); return; }
+      var row = pressable(e);
+      if (row) startPress(row, e.touches[0].clientX, e.touches[0].clientY);
+    }, { passive: true });
+    box.addEventListener("touchmove", function (e) {
+      lastTouch = Date.now();
+      var t = e.touches[0];
+      if (drag) { if (e.cancelable) e.preventDefault(); moveDrag(t.clientY); return; }
+      if (press && (Math.abs(t.clientX - press.x) > SLOP || Math.abs(t.clientY - press.y) > SLOP)) cancelPress();
+    }, { passive: false });
+    function endTouch(e) {
+      lastTouch = Date.now();
+      if (drag) { if (e.cancelable) e.preventDefault(); endDrag(); }
+      cancelPress();
+    }
+    box.addEventListener("touchend", endTouch);
+    box.addEventListener("touchcancel", endTouch);
+    box.addEventListener("contextmenu", function (e) { if (drag || press) e.preventDefault(); });
+
+    box.addEventListener("mousedown", function (e) {
+      if (Date.now() - lastTouch < 800 || e.button !== 0) return;
+      var row = pressable(e);
+      if (row) startPress(row, e.clientX, e.clientY);
+    });
+    document.addEventListener("mousemove", function (e) {
+      if (Date.now() - lastTouch < 800) return;
+      if (drag) { e.preventDefault(); moveDrag(e.clientY); return; }
+      if (press && (Math.abs(e.clientX - press.x) > SLOP || Math.abs(e.clientY - press.y) > SLOP)) cancelPress();
+    });
+    document.addEventListener("mouseup", function () {
+      if (Date.now() - lastTouch < 800) return;
+      if (drag) endDrag();
+      cancelPress();
+    });
+    box.addEventListener("click", function (e) {
+      if (Date.now() < suppressUntil) { e.stopPropagation(); e.preventDefault(); }
+    }, true);
+  })();
+
+  // ===== 导出 / 导入：变成一段可读文字，粘贴回来自动填入 =====
+  var SP = "　";
+  function head() {
+    var p = todayIso().split("-");
+    return "今日日期：" + fmt(todayIso()) + SP + "星期" + "日一二三四五六".charAt(new Date(+p[0], +p[1] - 1, +p[2]).getDay());
+  }
+  function build() {
+    var out = [head(), ""];
+    state.rows.forEach(function (r, i) {
+      if (isEmpty(r)) return;
+      var p = [(i + 1) + ". " + (r.text || "")];
+      if (r.from) p.push("始 " + fmt(r.from));
+      if (r.to) p.push("末 " + fmt(r.to));
+      if (r.from && r.to) p.push("历时 " + (dayNum(r.to) - dayNum(r.from)) + " 天");
+      out.push(p.join(SP));
+    });
+    return out.join("\n");
+  }
+  function pdate(s) {
+    var m = /(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日?/.exec(s || "");
+    return m ? validIso(+m[1], +m[2], +m[3]) || "" : "";
+  }
+  var KW = "始|末|历时";
+  var SPLIT = new RegExp("[\\s　]+(?=(?:" + KW + ")[\\s　]*[-\\d])");
+  var FIELD = new RegExp("^(" + KW + ")[\\s　]*([\\s\\S]*)$");
+  function parse(text) {
+    text = text.replace(/\r/g, "");
+    if (!/今日日期/.test(text)) return null;
+    var rs = [], max = -1;
+    text.split("\n").forEach(function (line) {
+      var m = /^\s*(\d+)\s*[.．、]\s*(.*)$/.exec(line.trim());
+      if (!m) return;
+      var i = +m[1] - 1;
+      if (i < 0 || i > 100000) return;
+      var parts = m[2].split(SPLIT), f = {};
+      for (var k = 1; k < parts.length; k++) { var q = FIELD.exec(parts[k].trim()); if (q) f[q[1]] = q[2].trim(); }
+      rs[i] = { text: parts[0].trim(), from: pdate(f["始"]), to: pdate(f["末"]) };
+      if (i > max) max = i;
+    });
+    var rows = [];
+    for (var j = 0; j <= max; j++) rows.push(rs[j] || { text: "", from: "", to: "" });
+    return rows;
+  }
+  function flash(btn, msg) {
+    if (btn._o === undefined) btn._o = btn.textContent;
+    btn.textContent = msg; clearTimeout(btn._t);
+    btn._t = setTimeout(function () { btn.textContent = btn._o; }, 1800);
+  }
+  function apply(text, btn) {
+    var rows = null;
+    try { rows = parse(text || ""); } catch (e) {}
+    if (!rows) { flash(btn, "内容无效"); alert("粘贴的内容里没找到「今日日期」，请把导出的文字完整复制后再试。"); return; }
+    if (!confirm("导入会用这段文字覆盖本设备上的全部内容，确定吗？")) return;
+    try { localStorage.setItem(KEY, JSON.stringify({ rows: rows })); } catch (e) {}
+    flash(btn, "导入成功");
+    setTimeout(function () { location.reload(); }, 400);
+  }
+  var exBtn = document.getElementById("exbtn"), imBtn = document.getElementById("imbtn");
+  exBtn.onclick = function () { copyToClipboard(build(), exBtn); };
+  imBtn.onclick = function () {
+    function ask() { apply(prompt("请把导出的文字粘贴到这里："), imBtn); }
+    if (navigator.clipboard && navigator.clipboard.readText && window.isSecureContext) {
+      navigator.clipboard.readText().then(function (t) {
+        if (t && t.indexOf("今日日期") >= 0) apply(t, imBtn); else ask();
+      }, ask);
+    } else ask();
+  };
+})();
+</script>
+</body>
+</html>
