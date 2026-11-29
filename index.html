@@ -47,7 +47,12 @@
     white-space: nowrap; font-family: "Songti TC", "PMingLiU", "SimSun", serif; font-weight: bold; font-size: 14px; }
   .hd .body > div { font-size: 13px; }
   .t1 .body > * { min-height: 36px; }
-  .t1 button { font: inherit; font-family: inherit; font-weight: bold; font-size: 14px; border-radius: 0;
+  .t2 .cbtn { width: 100%; height: 100%; min-height: 36px; font: inherit; font-family: "Songti TC", "PMingLiU", "SimSun", serif;
+    font-weight: bold; font-size: 14px; border: none; border-radius: 0; background: #fff; color: var(--ink);
+    cursor: pointer; padding: 0; -webkit-appearance: none; appearance: none; outline: none; }
+  .t2 .cbtn:active { background: #eee; }
+  .t1 button { -webkit-appearance: none; appearance: none; outline: none; margin: 0;
+    font: inherit; font-family: inherit; font-weight: bold; font-size: 14px; border-radius: 0;
     background: #fff; color: var(--ink); cursor: pointer; border: none;
     border-bottom: 1px solid var(--grid); border-right: 1px solid var(--grid); border-top: 1px solid var(--grid); padding: 0; }
   .t1 button:active { background: #eee; }
@@ -93,7 +98,7 @@
     <div class="trow t1">
       <div class="rn"></div>
       <div class="body">
-        <div>事项</div><button type="button" id="autoBtn">自动</button><button type="button" id="okBtn">确定</button><div style="border:none"></div>
+        <div>事项</div><button type="button" id="autoBtn">自动</button><button type="button" id="okBtn">确定</button><div></div>
       </div>
     </div>
     <div class="trow t2">
@@ -353,7 +358,10 @@ function copyToClipboard(text, btn) {
   tI.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); tI.blur(); } });
   var dI = dateInput(function () { return topDate; }, function (v) { topDate = v; });
   function cell(el) { var d = document.createElement("div"); if (el) d.appendChild(el); return d; }
-  topBody.appendChild(cell(tI)); topBody.appendChild(cell(dI)); topBody.appendChild(cell(null)); topBody.appendChild(cell(null));
+  var cancelBtn = document.createElement("button");
+  cancelBtn.type = "button"; cancelBtn.className = "cbtn"; cancelBtn.textContent = "取消";
+  cancelBtn.onclick = function () { tI.value = ""; topDate = ""; dI.value = ""; };   // 取消：清空上方输入，不保存
+  topBody.appendChild(cell(tI)); topBody.appendChild(cell(dI)); topBody.appendChild(cell(cancelBtn)); topBody.appendChild(cell(null));
 
   document.getElementById("autoBtn").onclick = function () {    // 自动：填入今天日期
     topDate = todayIso();
