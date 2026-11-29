@@ -89,6 +89,8 @@
   .dlg-b button { font: inherit; font-size: 15px; padding: 8px 22px; border: 1px solid var(--ink);
     background: #fff; color: var(--ink); cursor: pointer; border-radius: 0; }
   .dlg-b .danger { background: var(--red); border-color: var(--red); color: #fff; }
+  /* 下方表格「事项」栏各行的字调小（上方输入框不变） */
+  .row .body > div:first-child input { font-size: 12px; }
   /* 不能点的格子（序号列、列标题、上方「事项」标签）用浅灰填充；能点能输入的保持白色 */
   .rn, .hd .body > div, .t1 > div { background: #f0f0f0; }
 </style>
@@ -107,7 +109,7 @@
     <div class="gap"></div>
     <div class="row hd">
       <div class="rn">序号</div>
-      <div class="body"><div>事项</div><div>始</div><div>末</div><div>历时天数</div></div>
+      <div class="body"><div>事项</div><div>始</div><div>止</div><div>历时</div></div>
     </div>
   </div>
   <div id="rows"></div>
@@ -512,7 +514,7 @@ function copyToClipboard(text, btn) {
       if (isEmpty(r)) return;
       var p = [(i + 1) + ". " + (r.text || "")];
       if (r.from) p.push("始 " + fmt(r.from));
-      if (r.to) p.push("末 " + fmt(r.to));
+      if (r.to) p.push("止 " + fmt(r.to));
       if (r.from && r.to) p.push("历时 " + (dayNum(r.to) - dayNum(r.from)) + " 天");
       out.push(p.join(SP));
     });
@@ -522,7 +524,7 @@ function copyToClipboard(text, btn) {
     var m = /(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日?/.exec(s || "");
     return m ? validIso(+m[1], +m[2], +m[3]) || "" : "";
   }
-  var KW = "始|末|历时";
+  var KW = "始|止|末|历时";      // 「末」是旧叫法，仍能导入以前导出的文字
   var SPLIT = new RegExp("[\\s　]+(?=(?:" + KW + ")[\\s　]*[-\\d])");
   var FIELD = new RegExp("^(" + KW + ")[\\s　]*([\\s\\S]*)$");
   function parse(text) {
@@ -536,7 +538,7 @@ function copyToClipboard(text, btn) {
       if (i < 0 || i > 100000) return;
       var parts = m[2].split(SPLIT), f = {};
       for (var k = 1; k < parts.length; k++) { var q = FIELD.exec(parts[k].trim()); if (q) f[q[1]] = q[2].trim(); }
-      rs[i] = { text: parts[0].trim(), from: pdate(f["始"]), to: pdate(f["末"]) };
+      rs[i] = { text: parts[0].trim(), from: pdate(f["始"]), to: pdate(f["止"] || f["末"]) };
       if (i > max) max = i;
     });
     var rows = [];
