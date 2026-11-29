@@ -32,7 +32,9 @@
   .stick { position: sticky; top: 0; z-index: 4; background: #fff; padding-bottom: 0; }
   .gap { height: 10px; background: #fff; }
 
-  .row, .trow { display: grid; grid-template-columns: 36px minmax(0, 1fr); -webkit-touch-callout: none;
+  .trow { display: grid; font-size: 10.5px;
+    grid-template-columns: minmax(0, 1fr) calc(8ch + 3em + 14px) calc(8ch + 3em + 14px + 60px); }
+  .row { display: grid; grid-template-columns: 36px minmax(0, 1fr); -webkit-touch-callout: none;
     -webkit-tap-highlight-color: transparent; }
   .body { display: grid; font-size: 10.5px;
     grid-template-columns: minmax(0, 1fr) calc(8ch + 3em + 14px) calc(8ch + 3em + 14px) 60px; }
@@ -40,13 +42,14 @@
   .rn { min-height: 34px; border-bottom: 1px solid var(--grid); border-right: 1px solid var(--grid);
     border-left: 1px solid var(--grid); color: var(--muted); font-size: 12px; user-select: none;
     display: flex; align-items: center; justify-content: center; padding: 0; }
-  .trow .rn { border: none; }
-  .hd .rn, .hd .body > *, .trow.t1 .body > * { border-top: 1px solid var(--grid); }
+  .trow > * { border-bottom: 1px solid var(--grid); border-right: 1px solid var(--grid); min-width: 0; }
+  .trow > :first-child { border-left: 1px solid var(--grid); }
+  .hd .rn, .hd .body > *, .trow.t1 > * { border-top: 1px solid var(--grid); }
   .hd .rn, .hd .body > * { min-height: 40px; }
-  .hd .body > div, .t1 .body > * { display: flex; align-items: center; justify-content: center; padding: 0 2px;
+  .hd .body > div, .t1 > * { display: flex; align-items: center; justify-content: center; padding: 0 2px;
     white-space: nowrap; font-family: "Songti TC", "PMingLiU", "SimSun", serif; font-weight: bold; font-size: 14px; }
   .hd .body > div { font-size: 13px; }
-  .t1 .body > * { min-height: 36px; }
+  .t1 > * { min-height: 36px; }
   .t2 .cbtn { width: 100%; height: 100%; min-height: 36px; font: inherit; font-family: "Songti TC", "PMingLiU", "SimSun", serif;
     font-weight: bold; font-size: 14px; border: none; border-radius: 0; background: #fff; color: var(--ink);
     cursor: pointer; padding: 0; -webkit-appearance: none; appearance: none; outline: none; }
@@ -56,7 +59,7 @@
     background: #fff; color: var(--ink); cursor: pointer; border: none;
     border-bottom: 1px solid var(--grid); border-right: 1px solid var(--grid); border-top: 1px solid var(--grid); padding: 0; }
   .t1 button:active { background: #eee; }
-  .t2 .body > * { min-height: 36px; }
+  .t2 > * { min-height: 36px; }
   .t2 input { width: 100%; height: 100%; min-height: 36px; border: none; background: transparent;
     font: inherit; font-size: 14px; color: var(--ink); padding: 0 6px; border-radius: 0; outline: none; }
   .t2 input.dt { text-align: right; font-size: 1em; padding: 0 3px; }
@@ -96,15 +99,9 @@
   <div class="stick">
     <!-- 输入区：写事项 → 点「自动」填今天日期（也可手动输入）→ 点「确定」放进下面第一个空行 -->
     <div class="trow t1">
-      <div class="rn"></div>
-      <div class="body">
-        <div>事项</div><button type="button" id="autoBtn">自动</button><button type="button" id="okBtn">确定</button><div></div>
-      </div>
+      <div>事项</div><button type="button" id="autoBtn">自动</button><button type="button" id="okBtn">确定</button>
     </div>
-    <div class="trow t2">
-      <div class="rn"></div>
-      <div class="body" id="topBody"></div>
-    </div>
+    <div class="trow t2" id="topBody"></div>
     <div class="gap"></div>
     <div class="row hd">
       <div class="rn">序号</div>
@@ -361,7 +358,7 @@ function copyToClipboard(text, btn) {
   var cancelBtn = document.createElement("button");
   cancelBtn.type = "button"; cancelBtn.className = "cbtn"; cancelBtn.textContent = "取消";
   cancelBtn.onclick = function () { tI.value = ""; topDate = ""; dI.value = ""; };   // 取消：清空上方输入，不保存
-  topBody.appendChild(cell(tI)); topBody.appendChild(cell(dI)); topBody.appendChild(cell(cancelBtn)); topBody.appendChild(cell(null));
+  topBody.appendChild(cell(tI)); topBody.appendChild(cell(dI)); topBody.appendChild(cell(cancelBtn));
 
   document.getElementById("autoBtn").onclick = function () {    // 自动：填入今天日期
     topDate = todayIso();
