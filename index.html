@@ -6,7 +6,12 @@
 <title>事项记录</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E📋%3C/text%3E%3C/svg%3E">
 <style>
-  :root { --ink:#222; --grid:#dcdcdc; --muted:#888; --red:#e02020; }
+  :root { --ink:#222; --grid:#dcdcdc; --muted:#888; --red:#e02020;
+    --rn:30px;                       /* 序号列宽 */
+    --p:46px;                        /* 价格列宽 */
+    --w:calc(6ch + 3em + 10px);      /* 日期列宽（显示为 26年11月26日） */
+    --d:44px;                        /* 历时列宽 */
+  }
   * { box-sizing: border-box; }
   body {
     margin: 0; background: #f4f4f2; color: var(--ink);
@@ -44,12 +49,12 @@
   .selbar button:disabled { opacity: .4; cursor: default; }
 
   .trow { display: grid; font-size: 10.5px;
-    grid-template-columns: minmax(0, 1fr) calc(8ch + 3em + 14px) calc(8ch + 3em + 14px + 60px); }
-  .row { display: grid; grid-template-columns: 36px minmax(0, 1fr); -webkit-touch-callout: none;
+    grid-template-columns: minmax(0, 1fr) var(--p) var(--w) calc(var(--w) + var(--d)); }
+  .row { display: grid; grid-template-columns: var(--rn) minmax(0, 1fr); -webkit-touch-callout: none;
     -webkit-tap-highlight-color: transparent; }
   .body { display: grid; font-size: 10.5px;
-    grid-template-columns: minmax(0, 1fr) calc(8ch + 3em + 14px) calc(8ch + 3em + 14px) 60px; }
-  .body > * { min-height: 34px; border-bottom: 1px solid var(--grid); border-right: 1px solid var(--grid); }
+    grid-template-columns: minmax(0, 1fr) var(--p) var(--w) var(--w) var(--d); }
+  .body > * { min-height: 34px; border-bottom: 1px solid var(--grid); border-right: 1px solid var(--grid); min-width: 0; }
   .rn { min-height: 34px; border-bottom: 1px solid var(--grid); border-right: 1px solid var(--grid);
     border-left: 1px solid var(--grid); color: var(--muted); font-size: 12px; user-select: none;
     display: flex; align-items: center; justify-content: center; padding: 0; }
@@ -74,6 +79,7 @@
   .t2 input { width: 100%; height: 100%; min-height: 36px; border: none; background: transparent;
     font: inherit; font-size: 14px; color: var(--ink); padding: 0 6px; border-radius: 0; outline: none; }
   .t2 input.dt { text-align: right; font-size: 1em; padding: 0 3px; }
+  .t2 input.pr { text-align: right; padding: 0 3px; }
   .t2 input:focus { background: #fff8e6; }
 
   #rows .rn { font-size: 11px; }
@@ -91,6 +97,7 @@
     font: inherit; font-size: 14px; color: var(--ink); padding: 0 6px; border-radius: 0; outline: none;
     flex: 1; min-width: 0; }
   .row input[type="text"].dt { text-align: right; font-size: 1em; padding: 0 3px; }
+  .row input[type="text"].pr { text-align: right; font-size: 12px; padding: 0 3px; }
   /* 平时输入框不接收触摸，点一下格子才聚焦（长按拖动时不会弹键盘） */
   .row input[type="text"] { pointer-events: none; }
   .row input[type="text"]:focus { pointer-events: auto; background: #fff8e6; }
@@ -125,9 +132,9 @@
   <div class="cprow"><input type="search" id="q" placeholder="搜索事项或日期" autocomplete="off"><span id="qcount"></span><button type="button" class="cpbtn" id="exbtn">导出</button><button type="button" class="cpbtn" id="imbtn">导入</button></div>
 
   <div class="stick">
-    <!-- 输入区：写事项 → 点「自动」填今天日期（也可手动输入）→ 点「确定」插到下面最新一条 -->
+    <!-- 输入区：写事项、价格 → 点「自动」填今天日期（也可手动输入）→ 点「确定」插到下面最新一条 -->
     <div class="trow t1">
-      <div>事项</div><button type="button" id="autoBtn">自动</button><button type="button" id="okBtn">确定</button>
+      <div>事项</div><div>价格</div><button type="button" id="autoBtn">自动</button><button type="button" id="okBtn">确定</button>
     </div>
     <div class="trow t2" id="topBody"></div>
     <div class="gap"></div>
@@ -141,7 +148,7 @@
     </div>
     <div class="row hd">
       <div class="rn">序号</div>
-      <div class="body"><div id="hdText" class="hbtn">事项</div><div>始</div><div id="hdTo" class="hbtn">止</div><div>历时</div></div>
+      <div class="body"><div id="hdText" class="hbtn">事项</div><div>价格</div><div>始</div><div id="hdTo" class="hbtn">止</div><div>历时</div></div>
     </div>
   </div>
   <div id="rows"></div>
@@ -191,11 +198,18 @@ function copyToClipboard(text, btn) {
 
   function pad(n) { return (n < 10 ? "0" : "") + n; }
   function iso(y, m, d) { return y + "-" + pad(m) + "-" + pad(d); }
-  function fmt(s) {
+  function fmt(s) {                      // 完整格式：用于今日日期、导出、搜索
     if (!s) return "";
     var p = s.split("-");
     return p[0] + "年" + (+p[1]) + "月" + (+p[2]) + "日";
   }
+  function fmtS(s) {                     // 短格式：表格里显示 26年11月26日，省宽度
+    if (!s) return "";
+    var p = s.split("-");
+    var y = +p[0];
+    return (y >= 2000 && y <= 2099 ? pad(y - 2000) : p[0]) + "年" + (+p[1]) + "月" + (+p[2]) + "日";
+  }
+  function cleanPrice(v) { return (v || "").replace(/\s/g, ""); }
   function dayNum(s) {
     var p = s.split("-");
     return Math.round(Date.UTC(+p[0], +p[1] - 1, +p[2]) / 86400000);
@@ -208,7 +222,7 @@ function copyToClipboard(text, btn) {
     var dt = new Date(y, m - 1, d);
     return (dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d) ? iso(y, m, d) : null;
   }
-  // 支持：20261126 / 261126 / 1126 / 926 / 26（本月26日）/ 11/26 / 2026-11-26 / 2026年11月26日
+  // 支持：20261126 / 261126 / 1126 / 926 / 26（本月26日）/ 11/26 / 2026-11-26 / 2026年11月26日 / 26年11月26日
   function parseDate(raw) {
     var s = (raw || "").trim();
     if (!s) return "";
@@ -232,35 +246,27 @@ function copyToClipboard(text, btn) {
     return validIso(y, m, d);
   }
 
-  function isEmpty(r) { return !r.text && !r.from && !r.to; }
+  function isEmpty(r) { return !r.text && !r.price && !r.from && !r.to; }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+  function norm(o) {
+    o = o || {};
+    return { text: o.text || "", price: o.price || "", from: o.from || "", to: o.to || "" };
+  }
 
   // ===== 数据（倒序存储：最新一条在最上面） =====
   var raw = null;
   try { raw = JSON.parse(localStorage.getItem(KEY)); } catch (e) { raw = null; }
   var rowsData = [];
-  var draftData = { text: "", from: "", to: "" };
+  var draftData = norm(null);
   var needMigrate = false;
 
   if (raw && Array.isArray(raw.rows)) {
     if (raw.order === "desc") {
-      rowsData = raw.rows.map(function (o) {
-        o = o || {};
-        return { text: o.text || "", from: o.from || "", to: o.to || "" };
-      });
-      if (raw.draft) {
-        draftData = {
-          text: raw.draft.text || "",
-          from: raw.draft.from || "",
-          to: raw.draft.to || ""
-        };
-      }
+      rowsData = raw.rows.map(norm);
+      if (raw.draft) draftData = norm(raw.draft);
     } else {
       // 旧版正序数据自动迁移为倒序（最新一条排在最前）
-      var list = raw.rows.map(function (o) {
-        o = o || {};
-        return { text: o.text || "", from: o.from || "", to: o.to || "" };
-      });
+      var list = raw.rows.map(norm);
       while (list.length && isEmpty(list[list.length - 1])) list.pop();
       list.reverse();
       rowsData = list;
@@ -270,30 +276,41 @@ function copyToClipboard(text, btn) {
   var state = { order: "desc", draft: draftData, rows: rowsData };
   if (needMigrate) save();
 
-  // ===== 日期输入框：点一下全选，数字键盘输入，离开后自动整理成「X年X月X日」=====
+  // ===== 日期输入框：点一下全选，数字键盘输入，离开后自动整理成「26年11月26日」=====
   function dateInput(get, set, after) {
     var el = document.createElement("input");
     el.type = "text"; el.className = "dt"; el.autocomplete = "off";
     el.setAttribute("inputmode", "numeric");
-    el.value = fmt(get());
+    el.value = fmtS(get());
     el.addEventListener("focus", function () {
       setTimeout(function () { try { el.select(); } catch (e) {} }, 0);
     });
     el.addEventListener("blur", function () {
       var v = parseDate(el.value);
       if (v === null) {
-        el.value = fmt(get());
+        el.value = fmtS(get());
         el.classList.add("bad");
         setTimeout(function () { el.classList.remove("bad"); }, 700);
         return;
       }
       set(v);
-      el.value = fmt(v);
+      el.value = fmtS(v);
       if (after) after();
     });
     el.addEventListener("keydown", function (e) {
       if (e.key === "Enter") { e.preventDefault(); el.blur(); }
     });
+    return el;
+  }
+
+  // ===== 价格输入框 =====
+  function priceInput(val, onChange) {
+    var el = document.createElement("input");
+    el.type = "text"; el.className = "pr"; el.autocomplete = "off"; el.maxLength = 12;
+    el.setAttribute("inputmode", "decimal");
+    el.value = val || "";
+    el.addEventListener("input", function () { onChange(cleanPrice(el.value)); });
+    el.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); el.blur(); } });
     return el;
   }
 
@@ -311,10 +328,10 @@ function copyToClipboard(text, btn) {
   setInterval(checkDay, 30000);
   document.addEventListener("visibilitychange", function () { if (!document.hidden) checkDay(); });
 
-  // ===== 搜索：按事项文字或日期筛选，序号仍显示原来的编号 =====
+  // ===== 搜索：按事项文字、价格或日期筛选，序号仍显示原来的编号 =====
   var qI = document.getElementById("q"), qCount = document.getElementById("qcount");
   function matches(r, q) {
-    return (r.text + " " + fmt(r.from) + " " + fmt(r.to)).toLowerCase().indexOf(q) >= 0;
+    return (r.text + " " + r.price + " " + fmt(r.from) + " " + fmt(r.to)).toLowerCase().indexOf(q) >= 0;
   }
   function applyFilter() {
     var q = qI.value.trim().toLowerCase(), n = 0;
@@ -374,7 +391,7 @@ function copyToClipboard(text, btn) {
     for (var j = visibleCount; j < MINROWS; j++) {
       var p = document.createElement("div");
       p.className = "row pad-row" + (searching ? " hide" : "");
-      p.innerHTML = '<div class="rn"></div><div class="body"><div></div><div></div><div></div><div></div></div>';
+      p.innerHTML = '<div class="rn"></div><div class="body"><div></div><div></div><div></div><div></div><div></div></div>';
       box.appendChild(p);
     }
   }
@@ -436,8 +453,8 @@ function copyToClipboard(text, btn) {
         if (qI.value.trim()) applyFilter();
       } else if (mode === "clear") {
         var r = row._r;
-        r.text = ""; r.from = ""; r.to = "";
-        row._in.t.value = ""; row._in.f.value = ""; row._in.o.value = "";
+        r.text = ""; r.price = ""; r.from = ""; r.to = "";
+        row._in.t.value = ""; row._in.p.value = ""; row._in.f.value = ""; row._in.o.value = "";
         updateDur(row);
         save();
       }
@@ -540,6 +557,9 @@ function copyToClipboard(text, btn) {
     if (!isDraft) tw.appendChild(cb);
     tw.appendChild(t);
 
+    var pIn = priceInput(r.price, function (v) { r.price = v; save(); });
+    var pw = document.createElement("div"); pw.appendChild(pIn);
+
     var fIn = dateInput(function () { return r.from; }, function (v) { r.from = v; },
       function () { updateDur(row); save(); });
     var fw = document.createElement("div"); fw.appendChild(fIn);
@@ -563,9 +583,9 @@ function copyToClipboard(text, btn) {
 
     var body = document.createElement("div");
     body.className = "body";
-    body.appendChild(tw); body.appendChild(fw); body.appendChild(ow); body.appendChild(dur);
+    body.appendChild(tw); body.appendChild(pw); body.appendChild(fw); body.appendChild(ow); body.appendChild(dur);
 
-    row._rn = rn; row._body = body; row._dur = dur; row._cb = cb; row._in = { t: t, f: fIn, o: oIn };
+    row._rn = rn; row._body = body; row._dur = dur; row._cb = cb; row._in = { t: t, p: pIn, f: fIn, o: oIn };
     row.appendChild(rn); row.appendChild(body);
     updateDur(row);
     if (qI.value.trim() && isDraft) row.classList.add("hide");
@@ -596,9 +616,10 @@ function copyToClipboard(text, btn) {
       var d = state.draft;
       var txt = d.text.trim();
       if (txt && d.from) {
-        var newRec = { text: txt, from: d.from, to: d.to };
-        d.text = ""; d.from = ""; d.to = "";
+        var newRec = { text: txt, price: d.price, from: d.from, to: d.to };
+        d.text = ""; d.price = ""; d.from = ""; d.to = "";
         draftRow._in.t.value = "";
+        draftRow._in.p.value = "";
         draftRow._in.f.value = "";
         draftRow._in.o.value = "";
         updateDur(draftRow);
@@ -627,7 +648,7 @@ function copyToClipboard(text, btn) {
     if (!ok) { activeTo = null; return; }
     var d = todayIso();
     t.row._r.to = d;
-    t.input.value = fmt(d);
+    t.input.value = fmtS(d);
     t.input.classList.remove("bad");
     updateDur(t.row);
     save();
@@ -637,30 +658,31 @@ function copyToClipboard(text, btn) {
   });
 
   // ===== 上方输入区 =====
-  var topDate = "";
+  var topDate = "", topPrice = "";
   var topBody = document.getElementById("topBody");
   var tI = document.createElement("input");
   tI.type = "text"; tI.maxLength = 80; tI.autocomplete = "off";
   tI.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); tI.blur(); } });
+  var pI = priceInput("", function (v) { topPrice = v; });
   var dI = dateInput(function () { return topDate; }, function (v) { topDate = v; });
   function cell(el) { var d = document.createElement("div"); if (el) d.appendChild(el); return d; }
   var cancelBtn = document.createElement("button");
   cancelBtn.type = "button"; cancelBtn.className = "cbtn"; cancelBtn.textContent = "取消";
-  cancelBtn.onclick = function () { tI.value = ""; topDate = ""; dI.value = ""; };   // 取消：清空上方输入，不保存
-  topBody.appendChild(cell(tI)); topBody.appendChild(cell(dI)); topBody.appendChild(cell(cancelBtn));
+  cancelBtn.onclick = function () { tI.value = ""; pI.value = ""; topPrice = ""; topDate = ""; dI.value = ""; };   // 取消：清空上方输入，不保存
+  topBody.appendChild(cell(tI)); topBody.appendChild(cell(pI)); topBody.appendChild(cell(dI)); topBody.appendChild(cell(cancelBtn));
 
   document.getElementById("autoBtn").onclick = function () {    // 自动：填入今天日期
     topDate = todayIso();
-    dI.value = fmt(topDate);
+    dI.value = fmtS(topDate);
   };
   var okBtn = document.getElementById("okBtn");
   okBtn.onclick = function () {                                  // 确定：插到下面最新一条，上方清空
     var text = tI.value.trim();
-    if (!text && !topDate) return;
+    if (!text && !topDate && !topPrice) return;
     if (selectMode) setSelectMode(false);
     if (qI.value.trim()) { qI.value = ""; applyFilter(); }
-    var el = prependRecord({ text: text, from: topDate, to: "" });
-    tI.value = ""; topDate = ""; dI.value = "";
+    var el = prependRecord({ text: text, price: topPrice, from: topDate, to: "" });
+    tI.value = ""; pI.value = ""; topPrice = ""; topDate = ""; dI.value = "";
     if (okBtn._t) clearTimeout(okBtn._t);
     okBtn.textContent = "已加入第 " + el._no + " 项";
     okBtn._t = setTimeout(function () { okBtn.textContent = "确定"; }, 1400);
@@ -791,7 +813,7 @@ function copyToClipboard(text, btn) {
     }, true);
   })();
 
-  // ===== 导出 / 导入：兼容新旧格式 =====
+  // ===== 导出 / 导入：兼容新旧格式（旧导出没有「价」也能导入） =====
   var SP = "　";
   function head() {
     var p = todayIso().split("-");
@@ -803,6 +825,7 @@ function copyToClipboard(text, btn) {
       var r = row._r;
       if (isEmpty(r)) return;
       var p = [row._no + ". " + (r.text || "")];
+      if (r.price) p.push("价 " + r.price);
       if (r.from) p.push("始 " + fmt(r.from));
       if (r.to) p.push("止 " + fmt(r.to));
       if (r.from && r.to) p.push("历时 " + (dayNum(r.to) - dayNum(r.from)) + " 天");
@@ -814,7 +837,7 @@ function copyToClipboard(text, btn) {
     var m = /(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日?/.exec(s || "");
     return m ? validIso(+m[1], +m[2], +m[3]) || "" : "";
   }
-  var KW = "始|止|末|历时";
+  var KW = "价|始|止|末|历时";
   var SPLIT = new RegExp("[\\s　]+(?=(?:" + KW + ")[\\s　]*[-\\d])");
   var FIELD = new RegExp("^(" + KW + ")[\\s　]*([\\s\\S]*)$");
   function parse(text) {
@@ -828,11 +851,11 @@ function copyToClipboard(text, btn) {
       if (i < 0 || i > 100000) return;
       var parts = m[2].split(SPLIT), f = {};
       for (var k = 1; k < parts.length; k++) { var q = FIELD.exec(parts[k].trim()); if (q) f[q[1]] = q[2].trim(); }
-      rs[i] = { text: parts[0].trim(), from: pdate(f["始"]), to: pdate(f["止"] || f["末"]) };
+      rs[i] = { text: parts[0].trim(), price: cleanPrice(f["价"]), from: pdate(f["始"]), to: pdate(f["止"] || f["末"]) };
       if (i > max) max = i;
     });
     var rows = [];
-    for (var j = 0; j <= max; j++) rows.push(rs[j] || { text: "", from: "", to: "" });
+    for (var j = 0; j <= max; j++) rows.push(rs[j] || { text: "", price: "", from: "", to: "" });
     rows.reverse();
     return rows;
   }
@@ -849,7 +872,7 @@ function copyToClipboard(text, btn) {
     try {
       localStorage.setItem(KEY, JSON.stringify({
         order: "desc",
-        draft: { text: "", from: "", to: "" },
+        draft: { text: "", price: "", from: "", to: "" },
         rows: rows
       }));
     } catch (e) {}
